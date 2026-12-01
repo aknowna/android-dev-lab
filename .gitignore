@@ -1,0 +1,15 @@
+# Never commit device data, backups or binaries
+*.img
+*.img.xz
+*.zip
+*.ko
+*.zst
+*.tar*
+backups/
+logs/
+work/
+__pycache__/
+*.pyc
+getprop*.txt
+getvar*.txt
+unlock*.txt

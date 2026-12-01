@@ -1,0 +1,44 @@
+fs: hook up fs/erofs, unhook drivers/staging/erofs
+
+diff -ruN a/drivers/staging/Kconfig b/drivers/staging/Kconfig
+--- a/drivers/staging/Kconfig
++++ b/drivers/staging/Kconfig
+@@ -122,6 +122,6 @@
+ 
+ source "drivers/staging/axis-fifo/Kconfig"
+ 
+-source "drivers/staging/erofs/Kconfig"
++# EROFS moved to fs/erofs (erofs-backports linux-4.19.y)
+ 
+ endif # STAGING
+diff -ruN a/drivers/staging/Makefile b/drivers/staging/Makefile
+--- a/drivers/staging/Makefile
++++ b/drivers/staging/Makefile
+@@ -51,4 +51,4 @@
+ obj-$(CONFIG_SOC_MT7621)	+= mt7621-dts/
+ obj-$(CONFIG_STAGING_GASKET_FRAMEWORK)	+= gasket/
+ obj-$(CONFIG_XIL_AXIS_FIFO)	+= axis-fifo/
+-obj-$(CONFIG_EROFS_FS)		+= erofs/
++# erofs: see fs/erofs
+diff -ruN a/fs/Kconfig b/fs/Kconfig
+--- a/fs/Kconfig
++++ b/fs/Kconfig
+@@ -248,6 +248,7 @@
+ source "fs/ubifs/Kconfig"
+ source "fs/cramfs/Kconfig"
+ source "fs/squashfs/Kconfig"
++source "fs/erofs/Kconfig"
+ source "fs/freevxfs/Kconfig"
+ source "fs/minix/Kconfig"
+ source "fs/omfs/Kconfig"
+diff -ruN a/fs/Makefile b/fs/Makefile
+--- a/fs/Makefile
++++ b/fs/Makefile
+@@ -75,6 +75,7 @@
+ obj-$(CONFIG_JBD2)		+= jbd2/
+ obj-$(CONFIG_CRAMFS)		+= cramfs/
+ obj-$(CONFIG_SQUASHFS)		+= squashfs/
++obj-$(CONFIG_EROFS_FS)		+= erofs/
+ obj-y				+= ramfs/
+ obj-$(CONFIG_HUGETLBFS)		+= hugetlbfs/
+ obj-$(CONFIG_CODA_FS)		+= coda/
