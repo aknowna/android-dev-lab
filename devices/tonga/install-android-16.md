@@ -31,7 +31,7 @@ fastboot flash boot_<ACTIVE> boot-k1.img
 fastboot reboot
 ```
 - `fastboot boot <img>` (RAM-only test) does **not** work on this bootloader: "Command is not support", then the USB link hangs. Press **Start** on the phone to recover.
-- After boot, `adb shell cat /proc/version` should show `4.19.191-g5c44756837c0 (root@kali) (Debian clang version 21…`.
+- After boot, `adb shell cat /proc/version` should start with `Linux version 4.19.191-g5c44756837c0` and name `clang version 21` as the compiler.
 - If it bootloops: `fastboot flash boot_<ACTIVE> <backup>\boot_<ACTIVE>.img`.
 
 ## 4.3 Disable verification (bootloader fastboot)
