@@ -1,0 +1,26 @@
+From 4480ae3bbc5f6ccba790dd39784154be9be62177 Mon Sep 17 00:00:00 2001
+From: aknowna <363519573+aknowna@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 03:26:22 +0000
+Subject: [PATCH] netd.rc: do not reboot when netd1shot fails, tonga 4.19 BPF
+
+Change-Id: Iaa61e98868af8f2bf0c210a0daf63cad160bb982
+---
+ server/netd.rc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/server/netd.rc b/server/netd.rc
+index 38f7cd4..9dddc59 100644
+--- a/server/netd.rc
++++ b/server/netd.rc
+@@ -10,7 +10,7 @@ service netd1shot /system/bin/netd oneshot
+     updatable
+     # these two only apply to 'netd1shot'
+     oneshot
+-    reboot_on_failure reboot,netd1shot-fail
++    # tonga/4.19: reboot_on_failure reboot,netd1shot-fail
+ 
+ # Keep in sync with 'netd1shot' above.
+ service netd /system/bin/netd
+-- 
+2.43.0
+

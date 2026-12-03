@@ -1,0 +1,146 @@
+From: aknowna <363519573+aknowna@users.noreply.github.com>
+Subject: [PATCH] tonga: Android 17 on 4.19 (device/phh/treble)
+
+- A17 BT audio HAL: stub new IBluetoothAudioProvider method
+- explicit 'user root' for phh init services (A17 host_init_verifier)
+- phh su placeholder only when phh-su ships (Magisk flags an empty su)
+- MediaTek BT workaround on by default (ro.phh.bt_workaround.default=mediatek for TrebleApp,
+  persist.sys.bt.unsupported.commands=182)
+- USB debugging off by default (persist.sys.usb.config=mtp)
+---
+ base.mk                                        |  3 ++-
+ bluetooth/audio/hal/BluetoothAudioProvider.cpp | 10 ++++++++++
+ bluetooth/audio/hal/BluetoothAudioProvider.h   |  4 ++++
+ files/adbd.rc                                  |  1 +
+ remote/phh-remotectl.rc                        |  1 +
+ rw-system.sh                                   |  7 +++++--
+ system.prop                                    |  6 ++++++
+ vndk.rc                                        |  2 ++
+ 8 files changed, 31 insertions(+), 3 deletions(-)
+
+diff --git a/base.mk b/base.mk
+index 041bb2f..585f73d 100644
+--- a/base.mk
++++ b/base.mk
+@@ -38,7 +38,7 @@ PRODUCT_SYSTEM_DEFAULT_PROPERTIES += \
+ 
+ # Huawei HiSuite (also other OEM custom programs I guess) it's of no use in AOSP builds
+ PRODUCT_SYSTEM_DEFAULT_PROPERTIES += \
+-    persist.sys.usb.config=adb \
++    persist.sys.usb.config=mtp \
+     ro.cust.cdrom=/dev/null
+ 
+ # VNDK config files
+@@ -257,3 +257,4 @@ PRODUCT_PRODUCT_PROPERTIES += \
+     persist.settings.large_screen_opt.enabled=true
+ 
+ PRODUCT_EXTRA_VNDK_VERSIONS += 30
++
+diff --git a/bluetooth/audio/hal/BluetoothAudioProvider.cpp b/bluetooth/audio/hal/BluetoothAudioProvider.cpp
+index 8d03fae..f24d852 100644
+--- a/bluetooth/audio/hal/BluetoothAudioProvider.cpp
++++ b/bluetooth/audio/hal/BluetoothAudioProvider.cpp
+@@ -228,6 +228,16 @@ ndk::ScopedAStatus BluetoothAudioProvider::getLeAudioAseQosConfiguration(
+   return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
+ };
+ 
++ndk::ScopedAStatus BluetoothAudioProvider::getLeAudioAseCodecConfiguredParameters(
++    const std::optional<std::vector<std::optional<::aidl::android::hardware::bluetooth::audio::LeAudioAseConfiguration>>>& in_sinkAseConfiguration,
++    const std::optional<std::vector<std::optional<::aidl::android::hardware::bluetooth::audio::LeAudioAseConfiguration>>>& in_sourceAseConfiguration,
++    std::optional<::aidl::android::hardware::bluetooth::audio::IBluetoothAudioProvider::LeAudioAseCodecConfiguredResponse>* _aidl_return) {
++  (void)in_sinkAseConfiguration;
++  (void)in_sourceAseConfiguration;
++  (void)_aidl_return;
++  return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
++}
++
+ ndk::ScopedAStatus BluetoothAudioProvider::getLeAudioAseDatapathConfiguration(
+     const std::optional<::aidl::android::hardware::bluetooth::audio::
+                             IBluetoothAudioProvider::StreamConfig>&
+diff --git a/bluetooth/audio/hal/BluetoothAudioProvider.h b/bluetooth/audio/hal/BluetoothAudioProvider.h
+index 866eaeb..901ac92 100644
+--- a/bluetooth/audio/hal/BluetoothAudioProvider.h
++++ b/bluetooth/audio/hal/BluetoothAudioProvider.h
+@@ -87,6 +87,10 @@ class BluetoothAudioProvider : public BnBluetoothAudioProvider {
+               in_qosRequirement,
+       ::aidl::android::hardware::bluetooth::audio::IBluetoothAudioProvider::
+           LeAudioAseQosConfigurationPair* _aidl_return) override;
++  ndk::ScopedAStatus getLeAudioAseCodecConfiguredParameters(
++      const std::optional<std::vector<std::optional<::aidl::android::hardware::bluetooth::audio::LeAudioAseConfiguration>>>& in_sinkAseConfiguration,
++      const std::optional<std::vector<std::optional<::aidl::android::hardware::bluetooth::audio::LeAudioAseConfiguration>>>& in_sourceAseConfiguration,
++      std::optional<::aidl::android::hardware::bluetooth::audio::IBluetoothAudioProvider::LeAudioAseCodecConfiguredResponse>* _aidl_return) override;
+   ndk::ScopedAStatus getLeAudioAseDatapathConfiguration(
+       const std::optional<::aidl::android::hardware::bluetooth::audio::
+                               IBluetoothAudioProvider::StreamConfig>&
+diff --git a/files/adbd.rc b/files/adbd.rc
+index 55b3311..f3baf2e 100644
+--- a/files/adbd.rc
++++ b/files/adbd.rc
+@@ -1,4 +1,5 @@
+ service adbd_system /system/bin/adbd --root_seclabel=u:r:su:s0
++    user root
+ 	class core
+ 	socket adbd stream 660 system system
+ 	disabled
+diff --git a/remote/phh-remotectl.rc b/remote/phh-remotectl.rc
+index 3e7aec1..dbfda94 100644
+--- a/remote/phh-remotectl.rc
++++ b/remote/phh-remotectl.rc
+@@ -10,4 +10,5 @@ on property:persist.sys.phh.remote=false
+ 
+ 
+ service phh-remotectl /system/bin/phh-remotectl.sh
++    user root
+    seclabel u:r:phhsu_daemon:s0
+diff --git a/rw-system.sh b/rw-system.sh
+index a33fb3c..3146b58 100644
+--- a/rw-system.sh
++++ b/rw-system.sh
+@@ -864,8 +864,11 @@ else
+     chcon u:object_r:system_file:s0 /mnt/phh/xbin
+ 
+     #phh-su will bind over this empty file to make a real su
+-    touch /mnt/phh/xbin/su
+-    chcon u:object_r:system_file:s0 /mnt/phh/xbin/su
++    # tonga: only when phh-su is actually shipped (Magisk flags an empty su)
++    if [ -f /system/xbin/phh-su ]; then
++        touch /mnt/phh/xbin/su
++        chcon u:object_r:system_file:s0 /mnt/phh/xbin/su
++    fi
+ 
+     mount -o bind /mnt/phh/xbin /system/xbin
+ fi
+diff --git a/system.prop b/system.prop
+index b2bcf63..3633108 100644
+--- a/system.prop
++++ b/system.prop
+@@ -48,3 +48,9 @@ bluetooth.profile.sap.server.enabled?=true
+ 
+ # Samsung vendors default to a Samsung-specific gadget for MTP. Set this to use AOSP's functionfs MTP
+ vendor.usb.use_ffs_mtp=1
++
++
++# tonga (MediaTek BT): skip HCI command 182, or the BT stack crashes.
++# TrebleApp applies its Bluetooth workaround on every boot; this is its default until the user picks one.
++ro.phh.bt_workaround.default=mediatek
++persist.sys.bt.unsupported.commands=182
+diff --git a/vndk.rc b/vndk.rc
+index 2f56680..5c41f01 100644
+--- a/vndk.rc
++++ b/vndk.rc
+@@ -13,6 +13,7 @@ on early-boot
+     exec - root -- /system/bin/phh-on-data.sh
+ 
+ service phh_on_boot /system/bin/phh-on-boot.sh
++    user root
+     oneshot
+     disabled
+ 
+@@ -107,6 +108,7 @@ on property:persist.sys.phh.dynamic_fps=*
+ 
+ # Set watchdog timer to 30 seconds and pet it every 10 seconds to get a 20 second margin
+ service watchdogd-gsi /system/bin/watchdogd 10 20
++    user root
+     class core
+     oneshot
+     disabled

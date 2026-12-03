@@ -1,0 +1,26 @@
+From bfa0af913ac8c6dc410ed245891683042581efa3 Mon Sep 17 00:00:00 2001
+From: aknowna <363519573+aknowna@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 20:45:20 +0000
+Subject: [PATCH] Magisk: define __BIONIC_ALIGN removed from A17 bionic
+
+---
+ Magisk/native/jni/systemproperties/prop_area.cpp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/Magisk/native/jni/systemproperties/prop_area.cpp b/Magisk/native/jni/systemproperties/prop_area.cpp
+index b834935..bbec62f 100644
+--- a/Magisk/native/jni/systemproperties/prop_area.cpp
++++ b/Magisk/native/jni/systemproperties/prop_area.cpp
+@@ -26,6 +26,9 @@
+  * SUCH DAMAGE.
+  */
+ 
++#ifndef __BIONIC_ALIGN
++#define __BIONIC_ALIGN(__value, __alignment) (((__value) + (__alignment)-1) & ~((__alignment)-1))
++#endif
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <stdlib.h>
+-- 
+2.43.0
+

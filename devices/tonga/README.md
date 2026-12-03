@@ -22,15 +22,17 @@
 | Own kernel (k1) | ✅ 4.19.191 + EROFS + upstream LZ4, built on the phone, vendor ABI identical (1,974/1,974 CRCs) |
 | Android 14 | ✅ LineageOS 21 GSI on the stock kernel |
 | **Android 16** | ✅ LineageOS 23.2 GSI on k1, SELinux enforcing: [install-android-16.md](install-android-16.md) |
-| Android 17 | 🚧 [docs/gsi/android-17.md](../../docs/gsi/android-17.md) |
+| **Android 17** | ✅ LineageOS 24.0 GSI on k1, SELinux enforcing: [install-android-17.md](install-android-17.md) |
 
 **Android 16 hardware:** ✅ boot, GPU (GLES 3.2), 43 sensors, touch, audio, charging, Wi-Fi, Bluetooth (with the MediaTek workaround), Magisk. ✅ detected but not exercised yet: 5 cameras, fingerprint HAL, SIM. ❓ untested: calls, mobile data, VoLTE.
+
+**Android 17 hardware:** ✅ boot, GPU (GLES 3.2), 90 Hz display, 32 sensors, touch, audio, cameras, charging, Wi-Fi with app internet, Bluetooth (workaround on by default), Magisk. ❓ untested: calls, mobile data, VoLTE. ⚠️ per-app data usage isn't counted ([why](../../docs/gsi/android-17.md#known-limits)).
 
 ## Steps
 
 1. [Backup](../../docs/backup-restore.md), then [unlock](unlock.md).
 2. [Root](../../docs/root-magisk.md) and take the full raw backup.
-3. [Install Android 16](install-android-16.md) (k1 kernel first, then the GSI).
+3. [Install Android 16](install-android-16.md) (k1 kernel first, then the GSI), or [Android 17](install-android-17.md) (same kernel).
 4. Optional: [build k1 yourself](#build-k1-yourself), [build the GSI](../../docs/gsi/android-16.md).
 
 **Easy option, no building:** Andy Yan's prebuilt LineageOS 21 GSI (`lineage-21.0-…-arm64_bvN.img`, SourceForge `andyyan-gsi`) runs on the stock kernel. Install it like steps 4.3–4.5 of the Android 16 doc, skipping the kernel. Android 15+ GSIs need k1.
@@ -50,13 +52,16 @@ About an hour. Expect `kernel.release: 4.19.191-g5c44756837c0` and `module_layou
 ```
 unlock.md                 carrier unlock with Val Protocol (+ tools/lkdiff.py to check the patched LK)
 install-android-16.md     k1 kernel + Android 16 GSI install
+install-android-17.md     Android 17 GSI install (same kernel)
 kernel/                   tonga_k1.config, stock-running.config
-release/                  release notes and SHA-256 sums for the tonga-a16-v1 downloads
+release/                  release notes and SHA-256 sums for the tonga-a16-v1 and tonga-a17-v1 downloads
 ```
 
 ## Downloads
 
-Release **`tonga-a16-v1`** on the [Releases](../../../../releases) page: `tonga-k1-Image.gz`, `tonga-a16-los23.2-gsi-system.img.xz`, `SHA256SUMS`.
+On the [Releases](../../../../releases) page:
+- **`tonga-a17-v1`**: `tonga-a17-los24.0-gsi-system.img.xz`, `SHA256SUMS` (uses the kernel from `tonga-a16-v1`)
+- **`tonga-a16-v1`**: `tonga-k1-Image.gz`, `tonga-a16-los23.2-gsi-system.img.xz`, `SHA256SUMS`
 
 ## Rollback
 

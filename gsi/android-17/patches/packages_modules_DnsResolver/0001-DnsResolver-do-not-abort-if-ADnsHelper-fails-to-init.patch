@@ -1,0 +1,43 @@
+From 2c7d08978872d5891f0a883c7f73553934f07650 Mon Sep 17 00:00:00 2001
+From: aknowna <363519573+aknowna@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 13:14:03 +0000
+Subject: [PATCH] DnsResolver: do not abort if ADnsHelper fails to init on
+ BPF-less kernel (tonga/4.19, ported from bpf-patches)
+
+Change-Id: Iab0fca6f5f60e14e9b4d1db447e474b5ddd2174e
+---
+ DnsProxyListener.cpp | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/DnsProxyListener.cpp b/DnsProxyListener.cpp
+index f55d2c5..0742b86 100644
+--- a/DnsProxyListener.cpp
++++ b/DnsProxyListener.cpp
+@@ -685,9 +685,11 @@ std::string makeThreadName(unsigned netId, uint32_t uid) {
+ extern "C" int ADnsHelper_init();
+ extern "C" int ADnsHelper_isUidNetworkingBlocked(uid_t, bool);
+ 
++static bool sDnsHelperOk = true;  // tonga/4.19: false if ADnsHelper_init() failed (BPF-less kernel)
++
+ bool isUidNetworkingBlocked(uid_t uid, unsigned netId) {
+     static const bool hasBPF = isAtLeastT();  // Related BPF maps were only mainlined from T.
+-    if (!hasBPF) return false;
++    if (!hasBPF || !sDnsHelperOk) return false;
+ 
+     // The enforceDnsUid is an OEM feature that sets DNS packet with AID_DNS instead of the
+     // application's UID. Its DNS packets are not subject to certain network restriction features.
+@@ -717,7 +719,10 @@ DnsProxyListener::DnsProxyListener() : FrameworkListener(SOCKET_NAME) {
+     mGetDnsNetIdCommand = std::make_unique<GetDnsNetIdCommand>();
+     registerCmd(mGetDnsNetIdCommand.get());
+ 
+-    if (ADnsHelper_init()) abort();
++    if (ADnsHelper_init()) {
++        LOG(ERROR) << "ADnsHelper_init failed (BPF-less kernel?), UID network blocking disabled";
++        sDnsHelperOk = false;
++    }
+ }
+ 
+ void DnsProxyListener::Handler::spawn() {
+-- 
+2.43.0
+

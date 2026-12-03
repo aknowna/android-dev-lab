@@ -1,0 +1,26 @@
+From eebfbd10555e51a520a4d854d970237a777d6fa2 Mon Sep 17 00:00:00 2001
+From: aknowna <363519573+aknowna@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 20:07:59 +0000
+Subject: [PATCH] SurfaceFlinger: fix paren in phh HWC backpressure toggle
+
+Change-Id: I4290fe47dd8c517f199cb81c18573753de0141be
+---
+ services/surfaceflinger/SurfaceFlinger.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
+index b54ffee..376cd48 100644
+--- a/services/surfaceflinger/SurfaceFlinger.cpp
++++ b/services/surfaceflinger/SurfaceFlinger.cpp
+@@ -3067,7 +3067,7 @@ bool SurfaceFlinger::commit(PhysicalDisplayId pacesetterId,
+     }
+ 
+     if (base::GetBoolProperty("persist.sys.phh.enable_sf_hwc_backpressure"s, true)
+-            && (pacesetterFrameTargetPtr->isFramePending()) {
++            && pacesetterFrameTargetPtr->isFramePending()) {
+         if (mBackpressureGpuComposition || pacesetterFrameTargetPtr->didMissHwcFrame()) {
+             mScheduler->getVsyncSchedule()->getTracker().onFrameMissed(
+                     pacesetterFrameTargetPtr->expectedPresentTime());
+-- 
+2.43.0
+

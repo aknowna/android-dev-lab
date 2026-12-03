@@ -30,7 +30,7 @@ Everything was done on real hardware. Each doc says what was tested and what was
 
 | Device | Codename | Unlock | Root | Own kernel | Newest Android | Notes |
 |---|---|---|---|---|---|---|
-| Moto G Power 2022 (XT2165 / XT2165DL) | `tonga` | ✅ incl. carrier units | ✅ | ✅ 4.19 + EROFS/LZ4 | ✅ 16 (GSI) | [devices/tonga](devices/tonga/) |
+| Moto G Power 2022 (XT2165 / XT2165DL) | `tonga` | ✅ incl. carrier units | ✅ | ✅ 4.19 + EROFS/LZ4 | ✅ 17 (GSI) | [devices/tonga](devices/tonga/) |
 
 Adding a phone: copy [devices/_template](devices/_template/) and open a pull request, or file a **Device report** issue.
 
@@ -39,7 +39,7 @@ Adding a phone: copy [devices/_template](devices/_template/) and open a pull req
 | Version | Status | Notes |
 |---|---|---|
 | Android 16 | ✅ built and booting (LineageOS 23.2 GSI) | [docs/gsi/android-16.md](docs/gsi/android-16.md) |
-| Android 17 | 🚧 in progress | [docs/gsi/android-17.md](docs/gsi/android-17.md) |
+| Android 17 | ✅ built and booting on a 4.19 kernel (LineageOS 24.0 GSI) | [docs/gsi/android-17.md](docs/gsi/android-17.md) |
 
 ## Layout
 
@@ -52,7 +52,7 @@ kernel/
 gsi/
   common/             build script shared by all versions
   android-16/         sync script, manifest fix, BPF patch applier for older kernels
-  android-17/         in progress
+  android-17/         sync script, patch applier, the 4.19 networking/BPF patches for Android 17
 scripts/
   windows/            PowerShell: snapshot, raw partition backup, verify, GSI hardware check, debloat
 devices/

@@ -1,0 +1,426 @@
+From: aknowna <363519573+aknowna@users.noreply.github.com>
+Subject: [PATCH] tonga: networking BPF on a 4.19 kernel (Android 17)
+
+- relax kernel version gates (4.19), no reboot_on_failure for netbpfload
+- netbpfload.rc: do not hang boot if bpfloader fails
+- NetBpfLoad: unprivileged_bpf_disabled and index-1 map write failures non-fatal on old kernels
+- netd.c: load the 4.19 ingress/egress stats programs on 25Q2+
+- LocalNetEvent/LoopbackEvent: tolerate missing BPF ringbuf (needs 5.8)
+- BpfNetMaps: null-guard newer maps; stats-config / stats-swap write failures non-fatal (k1 index-1 bug)
+---
+ bpf/loader/NetBpfLoad.cpp                          | 24 +++++++++------------
+ bpf/loader/netbpfload.31rc                         |  2 +-
+ bpf/loader/netbpfload.33rc                         |  2 +-
+ bpf/loader/netbpfload.35rc                         |  2 +-
+ bpf/loader/netbpfload.rc                           |  6 +++++-
+ bpf/netd/BpfHandler.cpp                            |  8 ++-----
+ bpf/progs/netd.c                                   |  4 ++--
+ .../libs/libeventpolling/LocalNetEventHandler.cpp  |  4 ++++
+ .../libs/libeventpolling/LoopbackEventHandler.cpp  |  3 +++
+ .../include/libeventpolling/LocalNetEventHandler.h |  4 +++-
+ service/src/com/android/server/BpfNetMaps.java     | 25 ++++++++++++++++++++--
+ .../server/connectivity/LocalNetEventListener.java |  5 +++++
+ 12 files changed, 60 insertions(+), 29 deletions(-)
+
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index 25cc01a..26fc743 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -1551,41 +1551,35 @@ static int doLoad(char** argv, char * const envp[]) {
+     // both S and T require kernel 4.9 (and eBpf support)
+     // (this also guarantees 'kernelVer' isn't an invalid uninitialized 0)
+     if (!isAtLeastKernelVersion(4, 9)) {
+-        ALOGE("Android S & T require kernel 4.9.");
+-        failed = true;
++        ALOGW("Android S & T require kernel 4.9."); // tonga/4.19: warn only
+     }
+ 
+     // U bumps the kernel requirement up to 4.14
+     if (isAtLeastU && !isAtLeastKernelVersion(4, 14)) {
+-        ALOGE("Android U requires kernel 4.14.");
+-        failed = true;
++        ALOGW("Android U requires kernel 4.14."); // tonga/4.19: warn only
+     }
+ 
+     // V bumps the kernel requirement up to 4.19
+     // see also: //system/netd/tests/kernel_test.cpp TestKernel419
+     if (isAtLeastV && !isAtLeastKernelVersion(4, 19)) {
+-        ALOGE("Android V requires kernel 4.19.");
+-        failed = true;
++        ALOGW("Android V requires kernel 4.19."); // tonga/4.19: warn only
+     }
+ 
+     // 25Q2 bumps the kernel requirement up to 5.4
+     // see also: //system/netd/tests/kernel_test.cpp TestKernel54
+     if (isAtLeast25Q2 && !isAtLeastKernelVersion(5, 4)) {
+-        ALOGE("Android 25Q2 requires kernel 5.4.");
+-        failed = true;
++        ALOGW("Android 25Q2 requires kernel 5.4."); // tonga/4.19: warn only
+     }
+ 
+     // 25Q4 bumps the kernel requirement up to 5.10
+     // see also: //system/netd/tests/kernel_test.cpp TestKernel510
+     if (isAtLeast25Q4 && !isAtLeastKernelVersion(5, 10)) {
+-        ALOGE("Android 25Q4 requires kernel 5.10.");
+-        failed = true;
++        ALOGW("Android 25Q4 requires kernel 5.10."); // tonga/4.19: warn only
+     }
+ 
+     // 26Q4 bumps the kernel requirement up to 5.15
+     if (isAtLeast26Q4 && !isAtLeastKernelVersion(5, 15)) {
+-        ALOGE("Android 26Q4 requires kernel 5.15.");
+-        failed = true;
++        ALOGW("Android 26Q4 requires kernel 5.15."); // tonga/4.19: warn only
+     }
+ 
+     // Technically already required by U, but only enforce on V+
+@@ -1741,7 +1735,8 @@ static int doLoad(char** argv, char * const envp[]) {
+         // (this writeFile is known to fail on at least 4.19, but always defaults to 0 on
+         // pre-5.13, on 5.13+ it depends on CONFIG_BPF_UNPRIV_DEFAULT_OFF)
+         if (!writeFile("/proc/sys/kernel/unprivileged_bpf_disabled", "0\n")) {
+-            failed = true;
++            // tonga/4.19: known to fail pre-5.13 where 0 is already the default
++            if (isAtLeastKernelVersion(5, 13)) failed = true;
+         }
+     }
+ 
+@@ -1870,7 +1865,8 @@ static int doLoad(char** argv, char * const envp[]) {
+         if (writeToMapEntry(bpfKernelStatsMapFd, &key, &value, BPF_ANY)) {
+             ALOGE("Critical kernel bug - failure to write into index 1 of 2 element bpf map array."
+                   "[%d, %s]", errno, strerror(errno));
+-            if (isAtLeastT) return 40;
++            // tonga/4.19: this sanity write fails on 4.19; maps/progs are fine, keep going
++            if (isAtLeastT && isAtLeastKernelVersion(5, 10)) return 40;
+         }
+     }
+ 
+diff --git a/bpf/loader/netbpfload.31rc b/bpf/loader/netbpfload.31rc
+index a350ca6..cf61d4f 100644
+--- a/bpf/loader/netbpfload.31rc
++++ b/bpf/loader/netbpfload.31rc
+@@ -11,4 +11,4 @@ service mdnsd_netbpfload /apex/com.android.tethering/bin/netbpfload
+     user system
+     rlimit memlock 1073741824 1073741824
+     oneshot
+-    reboot_on_failure reboot,netbpfload-failed
++    # tonga/4.19: reboot_on_failure reboot,netbpfload-failed
+diff --git a/bpf/loader/netbpfload.33rc b/bpf/loader/netbpfload.33rc
+index d65460a..e3e4461 100644
+--- a/bpf/loader/netbpfload.33rc
++++ b/bpf/loader/netbpfload.33rc
+@@ -18,4 +18,4 @@ service mdnsd_netbpfload /apex/com.android.tethering/bin/netbpfload
+     file /dev/kmsg w
+     rlimit memlock 1073741824 1073741824
+     oneshot
+-    reboot_on_failure reboot,netbpfload-failed
++    # tonga/4.19: reboot_on_failure reboot,netbpfload-failed
+diff --git a/bpf/loader/netbpfload.35rc b/bpf/loader/netbpfload.35rc
+index 63f43e0..ba50b61 100644
+--- a/bpf/loader/netbpfload.35rc
++++ b/bpf/loader/netbpfload.35rc
+@@ -66,5 +66,5 @@ service bpfloader /apex/com.android.tethering/bin/netbpfload
+     #    'cannot prove return value is 0 or 1' or 'unsupported / unknown operation / helper',
+     #    'invalid bpf_context access', etc.
+     #
+-    reboot_on_failure reboot,bpfloader-failed
++    # tonga/4.19: reboot_on_failure reboot,bpfloader-failed
+     override
+diff --git a/bpf/loader/netbpfload.rc b/bpf/loader/netbpfload.rc
+index a937d7e..ad4226f 100644
+--- a/bpf/loader/netbpfload.rc
++++ b/bpf/loader/netbpfload.rc
+@@ -46,6 +46,10 @@ on load-bpf-programs
+     # result in 'bpf.progs_loaded' property being set to '1'.
+     exec_start bpfloader
+ 
++    # tonga/4.19: never hang boot if bpfloader failed to set bpf.progs_loaded.
++    # init sets it after the synchronous exec; netd/system_server guard null maps.
++    setprop bpf.progs_loaded 1
++
+     # Wait for bpf programs to be loaded before proceeding.
+     # (this will hang if bpfloader fails)
+     wait_for_prop bpf.progs_loaded 1
+@@ -65,5 +69,5 @@ service bpfloader /system/bin/false
+     disabled # started on demand via trigger
+     user root
+     oneshot
+-    reboot_on_failure reboot,netbpfload-missing
++    # tonga/4.19: reboot_on_failure reboot,netbpfload-missing
+     updatable
+diff --git a/bpf/netd/BpfHandler.cpp b/bpf/netd/BpfHandler.cpp
+index 7e5e9a8..47688c7 100644
+--- a/bpf/netd/BpfHandler.cpp
++++ b/bpf/netd/BpfHandler.cpp
+@@ -120,14 +120,10 @@ static Result<void> initPrograms(const char* cg2_path) {
+     }
+ 
+     // V bumps the kernel requirement up to 4.19
+-    if (isAtLeastV && !isAtLeastKernelVersion(4, 19)) {
+-        return Error() << "V+ platform with kernel version < 4.19.0 is unsupported";
+-    }
++    // tonga/4.19: kernel version gate removed
+ 
+     // 25Q2 bumps the kernel requirement up to 5.4
+-    if (isAtLeast25Q2 && !isAtLeastKernelVersion(5, 4)) {
+-        return Error() << "25Q2+ platform with kernel version < 5.4.0 is unsupported";
+-    }
++    // tonga/4.19: kernel version gate removed
+ 
+     unique_fd cg_fd(open(cg2_path, O_DIRECTORY | O_RDONLY | O_CLOEXEC));
+     if (!cg_fd.ok()) return Error(errno) << "Opening cgroup dir failed";
+diff --git a/bpf/progs/netd.c b/bpf/progs/netd.c
+index e4cd7c9..a236e61 100644
+--- a/bpf/progs/netd.c
++++ b/bpf/progs/netd.c
+@@ -1020,7 +1020,7 @@ DEFINE_NETD_BPF_PROG_RANGES(ingress, stats, 5_4, INF, T, 25Q4)
+ }
+ 
+ // Android T/U/V 4.19
+-DEFINE_NETD_BPF_PROG_RANGES(ingress, stats, 4_19, 5_4, T, 25Q2)
++DEFINE_NETD_BPF_PROG_RANGES(ingress, stats, 4_19, 5_4, T, MAXAPI)  // tonga/4.19: also load on 25Q2+
+ (struct __sk_buff* skb) {
+ return bpf_traffic_account(skb, INGRESS, KVER_4_19, API(T));
+ }
+@@ -1076,7 +1076,7 @@ DEFINE_NETD_BPF_PROG_RANGES(egress, stats, 5_4, INF, T, 25Q4)
+ }
+ 
+ // Android T/U/V 4.19
+-DEFINE_NETD_BPF_PROG_RANGES(egress, stats, 4_19, 5_4, T, 25Q2)
++DEFINE_NETD_BPF_PROG_RANGES(egress, stats, 4_19, 5_4, T, MAXAPI)  // tonga/4.19: also load on 25Q2+
+ (struct __sk_buff* skb) {
+ return bpf_traffic_account(skb, EGRESS, KVER_4_19, API(T));
+ }
+diff --git a/service/native/libs/libeventpolling/LocalNetEventHandler.cpp b/service/native/libs/libeventpolling/LocalNetEventHandler.cpp
+index 59c2844..200b968 100644
+--- a/service/native/libs/libeventpolling/LocalNetEventHandler.cpp
++++ b/service/native/libs/libeventpolling/LocalNetEventHandler.cpp
+@@ -18,6 +18,7 @@
+ #include "libeventpolling/LocalNetEventHandler.h"
+ 
+ #include <memory>
++#include <unistd.h>
+ #include <vector>
+ 
+ #include <bpf/BpfRingbuf.h>
+@@ -36,6 +37,8 @@ using bpf::RingbufEventPoller;
+ LocalNetEventHandler::LocalNetEventRingbuf *LocalNetEventHandler::GetRingbuf() {
+     static LocalNetEventRingbuf *const sRingbuf =
+         []() -> LocalNetEventRingbuf * {
++        // tonga/4.19: no BPF ringbuf (needs 5.8) -> map is never created
++        if (access(LOCAL_NET_NOTE_OP_RINGBUF_PATH, F_OK) != 0) return nullptr;
+         auto rb = std::make_unique<LocalNetEventRingbuf>(
+             LOCAL_NET_NOTE_OP_RINGBUF_PATH);
+         return rb.release();
+@@ -46,6 +49,7 @@ LocalNetEventHandler::LocalNetEventRingbuf *LocalNetEventHandler::GetRingbuf() {
+ // static
+ std::vector<uint32_t> LocalNetEventHandler::ConsumeAll() {
+     std::vector<uint32_t> uids_pids;
++    if (!GetRingbuf()) return uids_pids;  // tonga/4.19: no ringbuf
+     base::Result<int> ret =
+         GetRingbuf()->ConsumeAll([&](const LocalNetNoteOp &event) {
+             uids_pids.push_back(event.uid);
+diff --git a/service/native/libs/libeventpolling/LoopbackEventHandler.cpp b/service/native/libs/libeventpolling/LoopbackEventHandler.cpp
+index 942bbf6..ab5bd0b 100644
+--- a/service/native/libs/libeventpolling/LoopbackEventHandler.cpp
++++ b/service/native/libs/libeventpolling/LoopbackEventHandler.cpp
+@@ -18,6 +18,7 @@
+ #include "libeventpolling/LoopbackEventHandler.h"
+ 
+ #include <memory>
++#include <unistd.h>
+ 
+ #include <bpf/BpfRingbuf.h>
+ #include <bpf/BpfUtils.h>
+@@ -53,6 +54,8 @@ bpf::RingbufEventPoller<LoopbackAccessEvent> *
+ LoopbackEventHandler::GetPoller() {
+     static bpf::RingbufEventPoller<LoopbackAccessEvent> *const sPoller =
+         []() -> bpf::RingbufEventPoller<LoopbackAccessEvent> * {
++        // tonga/4.19: no BPF ringbuf (needs 5.8) -> map is never created
++        if (access(LOOPBACK_ACCESS_RINGBUF_NETD_PATH, F_OK) != 0) return nullptr;
+         auto rb = std::make_unique<BpfRingbuf<LoopbackAccessEvent>>(
+             LOOPBACK_ACCESS_RINGBUF_NETD_PATH);
+ 
+diff --git a/service/native/libs/libeventpolling/include/libeventpolling/LocalNetEventHandler.h b/service/native/libs/libeventpolling/include/libeventpolling/LocalNetEventHandler.h
+index ce46620..3c50bb3 100644
+--- a/service/native/libs/libeventpolling/include/libeventpolling/LocalNetEventHandler.h
++++ b/service/native/libs/libeventpolling/include/libeventpolling/LocalNetEventHandler.h
+@@ -36,7 +36,9 @@ class LocalNetEventHandler {
+     // Returns a duplicate of the ring buffer file descriptor. This is needed so
+     // we can pass the file descriptor via jni for use in polling in java.
+     static android::base::unique_fd GetNewRingbufFd() {
+-        return GetRingbuf()->GetDuplicateFd();
++        auto* rb = GetRingbuf();  // tonga/4.19: null when there is no ringbuf
++        if (!rb) return android::base::unique_fd();
++        return rb->GetDuplicateFd();
+     }
+ 
+     // Consumes all available events in the ring buffer. Returns a list of
+diff --git a/service/src/com/android/server/BpfNetMaps.java b/service/src/com/android/server/BpfNetMaps.java
+index 183938d..04d1a22 100644
+--- a/service/src/com/android/server/BpfNetMaps.java
++++ b/service/src/com/android/server/BpfNetMaps.java
+@@ -630,7 +630,9 @@ public class BpfNetMaps {
+             sConfigurationMap.updateEntry(CURRENT_STATS_MAP_CONFIGURATION_KEY,
+                     new U32(STATS_SELECT_MAP_A));
+         } catch (ErrnoException e) {
+-            throw new IllegalStateException("Failed to initialize current stats configuration", e);
++            // tonga/4.19: index-1 writes to 2-entry array maps fail (EINVAL) on this kernel.
++            // Keep going so the owner/permission maps still get initialized; stats stay on map A.
++            Log.e(TAG, "Failed to initialize current stats configuration, continuing", e);
+         }
+ 
+         if (sUidOwnerMap == null) {
+@@ -1396,7 +1398,9 @@ public class BpfNetMaps {
+                         new U32(newConfig));
+             }
+         } catch (ErrnoException e) {
+-            throw new ServiceSpecificException(e.errno, "Failed to swap active stats map");
++            // tonga/4.19: index-1 array-map writes fail on this kernel; skip the swap
++            Log.e(TAG, "Failed to swap active stats map, skipping: " + e);
++            return;
+         }
+ 
+         // After changing the config, it's needed to make sure all the current running eBPF
+@@ -1581,6 +1585,7 @@ public class BpfNetMaps {
+             final ArraySet<Integer> uidsInChunk = uidsByChunkId.valueAt(i);
+ 
+             try {
++                if (sUidPermissionChunkMap == null) return; // tonga/4.19: map unavailable
+                 final UidPermissionChunk uidPermissionChunk = sUidPermissionChunkMap.getValue(
+                     new S32(chunkId));
+                 final long[] chunk;
+@@ -1607,8 +1612,10 @@ public class BpfNetMaps {
+                 }
+ 
+                 if (emptyChunk) {
++                    if (sUidPermissionChunkMap == null) return; // tonga/4.19: map unavailable
+                     sUidPermissionChunkMap.deleteEntry(new S32(chunkId));
+                 } else {
++                    if (sUidPermissionChunkMap == null) return; // tonga/4.19: map unavailable
+                     sUidPermissionChunkMap.updateEntry(
+                         new S32(chunkId),
+                         new UidPermissionChunk(chunk)
+@@ -1749,6 +1756,7 @@ public class BpfNetMaps {
+     private void forEachUidPermission(
+         ThrowingBiConsumer<Integer, Integer> action
+     ) throws ErrnoException {
++        if (sUidPermissionChunkMap == null) return; // tonga/4.19: map unavailable
+         sUidPermissionChunkMap.forEach((chunkId, chunk) -> {
+             for(int index = 0; index < chunk.val.length; index++) {
+                 int shift = 0;
+@@ -1836,6 +1844,7 @@ public class BpfNetMaps {
+         synchronized (sLocalNetAccessLock) {
+             incrementLnpGenerationId(true);
+             try {
++                if (sLocalNetAccessMap == null) return; // tonga/4.19: map unavailable
+                 sLocalNetAccessMap.deleteEntry(localNetAccessKey);
+             } catch (ErrnoException e) {
+                 Log.wtf(TAG, "Failed to remove local network access for localNetAccessKey : "
+@@ -1875,6 +1884,7 @@ public class BpfNetMaps {
+         try {
+             Bool value;
+             synchronized (sLocalNetAccessLock) {
++                if (sLocalNetAccessMap == null) return true; // tonga/4.19: map unavailable
+                 value = sLocalNetAccessMap.getValue(localNetAccessKey);
+             }
+             return value == null || value.val;
+@@ -1924,6 +1934,7 @@ public class BpfNetMaps {
+     public void addUidToLocalNetBlockMap(final int uid) {
+         throwIfPre25Q2("addUidToLocalNetBlockMap is not available on pre-B devices");
+         try {
++            if (sLocalNetBlockedUidMap == null) return; // tonga/4.19: map unavailable
+             sLocalNetBlockedUidMap.updateEntry(new U32(uid), new Bool(true));
+         } catch (ErrnoException e) {
+             Log.e(TAG, "Failed to add local network blocked for uid : " + uid);
+@@ -1938,6 +1949,7 @@ public class BpfNetMaps {
+     public boolean isUidBlockedFromUsingLocalNetwork(final int uid) {
+         throwIfPre25Q2("isUidBlockedFromUsingLocalNetwork is not available on pre-B devices");
+         try {
++            if (sLocalNetBlockedUidMap == null) return false; // tonga/4.19: map unavailable
+             final Bool value = sLocalNetBlockedUidMap.getValue(new U32(uid));
+             return value == null ? false : value.val;
+         } catch (ErrnoException e) {
+@@ -1955,6 +1967,7 @@ public class BpfNetMaps {
+     public void removeUidFromLocalNetBlockMap(final int uid) {
+         throwIfPre25Q2("removeUidFromLocalNetBlockMap is not available on pre-B devices");
+         try {
++            if (sLocalNetBlockedUidMap == null) return; // tonga/4.19: map unavailable
+             sLocalNetBlockedUidMap.deleteEntry(new U32(uid));
+         } catch (ErrnoException e) {
+             Log.e(TAG, "Failed to remove uid(" + uid + ") from local network blocked map");
+@@ -1999,6 +2012,7 @@ public class BpfNetMaps {
+         try {
+             synchronized (sLocalNetAccessLock) {
+                 incrementLnpGenerationId(true);
++                if (sLocalNetUidHostAllowlistMap == null) return; // tonga/4.19: map unavailable
+                 sLocalNetUidHostAllowlistMap.deleteEntry(key);
+                 incrementLnpGenerationId(false);
+             }
+@@ -2033,9 +2047,11 @@ public class BpfNetMaps {
+         synchronized (sLocalNetAccessLock) {
+             incrementLnpGenerationId(true);
+             try {
++                if (sLocalNetUidHostAllowlistMap == null) return; // tonga/4.19: map unavailable
+                 sLocalNetUidHostAllowlistMap.forEach((key, value) -> {
+                     if (key.ifIndex == ifIndex) {
+                         try {
++                            if (sLocalNetUidHostAllowlistMap == null) return; // tonga/4.19: map unavailable
+                             sLocalNetUidHostAllowlistMap.deleteEntry(key);
+                         } catch (ErrnoException e) {
+                             Log.wtf(TAG, "Failed removing local net allowlist entries for ifIndex "
+@@ -2090,6 +2106,7 @@ public class BpfNetMaps {
+         throwIfUidMigrationIsDisabled(
+             "getChunkPermForUid is not available when flag" +
+             " permission_map_uid_migration is disabled");
++        if (sUidPermissionChunkMap == null) return PERMISSION_BIT_NONE; // tonga/4.19: map unavailable
+         try {
+             UidPermissionChunk uidPermissionChunk = sUidPermissionChunkMap.getValue(
+                 new S32(getChunkId(uid)));
+@@ -2366,6 +2383,7 @@ public class BpfNetMaps {
+                     "Parity error in the local net cache generation ID. This should never happen.");
+         }
+         try {
++            if (sLocalNetCacheGenerationIdMap == null) return; // tonga/4.19: map unavailable
+             sLocalNetCacheGenerationIdMap.updateEntry(GENERATION_ID_KEY,
+                     new S64(++sLnpGenerationID));
+         } catch (ErrnoException e) {
+@@ -2378,6 +2396,7 @@ public class BpfNetMaps {
+         int eventType =
+                 CORE_NETWORKING_CRITICAL_COUNTS_EVENT_OCCURRED__EVENT_TYPE__CRITICAL_COUNTS_EVENT_TYPE_LNP_TRIE_NET_OK;
+         try {
++            if (sLocalNetAccessMap == null) return; // tonga/4.19: map unavailable
+             sLocalNetAccessMap.updateEntry(key, new Bool(isAllowed));
+         } catch (ErrnoException e) {
+             Log.wtf(TAG, "Failed to add local network access for localNetAccessKey: "
+@@ -2399,6 +2418,7 @@ public class BpfNetMaps {
+         int eventType =
+                 CORE_NETWORKING_CRITICAL_COUNTS_EVENT_OCCURRED__EVENT_TYPE__CRITICAL_COUNTS_EVENT_TYPE_LNP_TRIE_HOST_OK;
+         try {
++            if (sLocalNetUidHostAllowlistMap == null) return; // tonga/4.19: map unavailable
+             sLocalNetUidHostAllowlistMap.updateEntry(key, new Bool(isAllowed));
+         } catch (ErrnoException e) {
+             Log.wtf(TAG, "Failed to add local network access for uid: " + key.uid
+@@ -2417,6 +2437,7 @@ public class BpfNetMaps {
+     @RequiresApi(Build.VERSION_CODES.BAKLAVA)
+     private void dumpPermissionPropagationConfig(final IndentingPrintWriter pw) {
+         try {
++            if (sPermissionPropagationEnabledBpfBoolean == null) return; // tonga/4.19: map unavailable
+             final boolean enabled = sPermissionPropagationEnabledBpfBoolean.get();
+             pw.println("sPermissionPropagationEnabledMap: " + enabled);
+         } catch (ErrnoException e) {
+diff --git a/service/src/com/android/server/connectivity/LocalNetEventListener.java b/service/src/com/android/server/connectivity/LocalNetEventListener.java
+index e8d495c..d05d15d 100644
+--- a/service/src/com/android/server/connectivity/LocalNetEventListener.java
++++ b/service/src/com/android/server/connectivity/LocalNetEventListener.java
+@@ -98,6 +98,11 @@ public class LocalNetEventListener {
+         if (mStarted) {
+             return;
+         }
++        // tonga/4.19: no BPF ringbuf on this kernel, so there is nothing to listen to
++        if (mRingbufFd == null) {
++            mStarted = true;
++            return;
++        }
+         if (mMetricsEnabled || mNoteOpsEnabled) {
+             mLooper.getQueue().addOnFileDescriptorEventListener(mRingbufFd,
+                     EVENT_INPUT | EVENT_ERROR, this::consumeEvents);

@@ -1,0 +1,125 @@
+From ebfac2d308495541bed876ca479d9c038e1b4bd2 Mon Sep 17 00:00:00 2001
+From: aknowna <363519573+aknowna@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 13:25:36 +0000
+Subject: [PATCH] Reapply "init: remove session keyring workaround for old
+ kernels"
+
+This reverts commit d5fa0dbd4bfb31dfe8f287bcfe47da02836e5f85.
+---
+ init/Android.bp                  |  1 -
+ init/builtins.cpp                |  3 ---
+ init/fscrypt_init_extensions.cpp | 16 ----------------
+ init/fscrypt_init_extensions.h   |  1 -
+ init/fuzzer/Android.bp           |  1 -
+ init/init.cpp                    |  6 ------
+ 6 files changed, 28 deletions(-)
+
+diff --git a/init/Android.bp b/init/Android.bp
+index 5df2036..703542f 100644
+--- a/init/Android.bp
++++ b/init/Android.bp
+@@ -206,7 +206,6 @@ libinit_cc_defaults {
+         "libext4_utils",
+         "libfs_mgr",
+         "libgsi",
+-        "libkeyutils",
+         "liblog",
+         "liblogwrap",
+         "liblp",
+diff --git a/init/builtins.cpp b/init/builtins.cpp
+index fb3da9a..f9b3511 100644
+--- a/init/builtins.cpp
++++ b/init/builtins.cpp
+@@ -598,9 +598,6 @@ static Result<void> queue_fs_event(int code) {
+     } else if (code == FS_MGR_MNTALL_DEV_FILE_ENCRYPTED ||
+                code == FS_MGR_MNTALL_DEV_IS_METADATA_ENCRYPTED ||
+                code == FS_MGR_MNTALL_DEV_NEEDS_METADATA_ENCRYPTION) {
+-        if (!FscryptInstallKeyring()) {
+-            return Error() << "FscryptInstallKeyring() failed";
+-        }
+         SetProperty("ro.crypto.state", "encrypted");
+ 
+         // Although encrypted, vold has already set the device up, so we do not need to
+diff --git a/init/fscrypt_init_extensions.cpp b/init/fscrypt_init_extensions.cpp
+index fbd8189..6a561e5 100644
+--- a/init/fscrypt_init_extensions.cpp
++++ b/init/fscrypt_init_extensions.cpp
+@@ -34,28 +34,12 @@
+ #include <cutils/properties.h>
+ #include <cutils/sockets.h>
+ #include <fscrypt/fscrypt.h>
+-#include <keyutils.h>
+ #include <logwrap/logwrap.h>
+ 
+ #define TAG "fscrypt"
+ 
+ using namespace android::fscrypt;
+ 
+-bool FscryptInstallKeyring() {
+-    if (keyctl_search(KEY_SPEC_SESSION_KEYRING, "keyring", "fscrypt", 0) != -1) {
+-        LOG(INFO) << "Keyring is already created";
+-        return true;
+-    }
+-    key_serial_t device_keyring = add_key("keyring", "fscrypt", 0, 0, KEY_SPEC_SESSION_KEYRING);
+-
+-    if (device_keyring == -1) {
+-        PLOG(ERROR) << "Failed to create keyring";
+-        return false;
+-    }
+-    LOG(INFO) << "Keyring created with id " << device_keyring << " in process " << getpid();
+-    return true;
+-}
+-
+ // TODO(b/139378601): use a single central implementation of this.
+ static void delete_dir_contents(const std::string& dir) {
+     char* const paths[2] = {const_cast<char*>(dir.c_str()), nullptr};
+diff --git a/init/fscrypt_init_extensions.h b/init/fscrypt_init_extensions.h
+index d357bb2..5e0269a 100644
+--- a/init/fscrypt_init_extensions.h
++++ b/init/fscrypt_init_extensions.h
+@@ -25,6 +25,5 @@ enum class FscryptAction {
+     kDeleteIfNecessary,
+ };
+ 
+-bool FscryptInstallKeyring();
+ bool FscryptSetDirectoryPolicy(const std::string& ref_basename, FscryptAction action,
+                                const std::string& dir);
+diff --git a/init/fuzzer/Android.bp b/init/fuzzer/Android.bp
+index 882b1f5..355c8d8 100644
+--- a/init/fuzzer/Android.bp
++++ b/init/fuzzer/Android.bp
+@@ -30,7 +30,6 @@ cc_defaults {
+     shared_libs: [
+         "libbase",
+         "libfs_mgr",
+-        "libkeyutils",
+         "liblog",
+         "libprocessgroup",
+         "libselinux",
+diff --git a/init/init.cpp b/init/init.cpp
+index 34174e5..aec2688 100644
+--- a/init/init.cpp
++++ b/init/init.cpp
+@@ -54,7 +54,6 @@
+ #include <com_android_apex_flags.h>
+ #include <fs_avb/fs_avb.h>
+ #include <fs_mgr_vendor_overlay.h>
+-#include <keyutils.h>
+ #include <libavb/libavb.h>
+ #include <libdm/loop_control.h>
+ #include <libgsi/libgsi.h>
+@@ -1107,11 +1106,6 @@ int SecondStageMain(int argc, char** argv) {
+                    << " to /proc/1/oom_score_adj: " << result.error();
+     }
+ 
+-    // Set up a session keyring that all processes will have access to. It
+-    // will hold things like FBE encryption keys. No process should override
+-    // its session keyring.
+-    keyctl_get_keyring_ID(KEY_SPEC_SESSION_KEYRING, 1);
+-
+     // Indicate that booting is in progress to background fw loaders, etc.
+     close(open("/dev/.booting", O_WRONLY | O_CREAT | O_CLOEXEC, 0000));
+ 
+-- 
+2.43.0
+

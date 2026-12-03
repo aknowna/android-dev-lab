@@ -1,0 +1,26 @@
+From 1cba94b62796f801630e6b7f974ac4c5e4f768c7 Mon Sep 17 00:00:00 2001
+From: aknowna <363519573+aknowna@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 13:27:25 +0000
+Subject: [PATCH] gsi: prefer Etar over Calendar (ported from MisterZtr 23.2)
+
+Change-Id: Iea50a4a75d934c264116c83cabdba3136ef844f0
+---
+ target/product/gsi/Android.bp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/target/product/gsi/Android.bp b/target/product/gsi/Android.bp
+index 2a28747..79974f4 100644
+--- a/target/product/gsi/Android.bp
++++ b/target/product/gsi/Android.bp
+@@ -193,7 +193,7 @@ android_system_image {
+         "preinstalled-packages-platform-telephony-system-ext.xml",
+ 
+         // handheld_product
+-        "Calendar",
++        "Etar",
+         "Contacts",
+         "DeskClock",
+         "Gallery2",
+-- 
+2.43.0
+

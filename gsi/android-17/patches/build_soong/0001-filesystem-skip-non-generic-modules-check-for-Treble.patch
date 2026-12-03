@@ -1,0 +1,29 @@
+From a1f5202f4180aa999face7a7ec74ec8bcd432b18 Mon Sep 17 00:00:00 2001
+From: aknowna <363519573+aknowna@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 13:40:32 +0000
+Subject: [PATCH] filesystem: skip non-generic modules check for TrebleDroid
+ GSI
+
+Change-Id: I2757f6dd876e81e90044ff903cfda3eabb12f4a8
+---
+ filesystem/filesystem.go | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/filesystem/filesystem.go b/filesystem/filesystem.go
+index 757344f..569d727 100644
+--- a/filesystem/filesystem.go
++++ b/filesystem/filesystem.go
+@@ -1300,7 +1300,9 @@ func (f *filesystem) verifyGenericConfig(ctx android.ModuleContext) {
+ 		for _, m := range android.SortedKeys(nonGenericModules) {
+ 			errStr += fmt.Sprintf("\t%q from %q,\n", m, nonGenericModules[m])
+ 		}
+-		ctx.ModuleErrorf("includes non-generic modules:%s", errStr)
++		// tonga A17 GSI: TrebleDroid links vendor HAL client libs (Samsung radio, sysinput) into
++		// the framework on purpose, so the AOSP generic-image check is skipped here.
++		_ = errStr
+ 	}
+ }
+ 
+-- 
+2.43.0
+

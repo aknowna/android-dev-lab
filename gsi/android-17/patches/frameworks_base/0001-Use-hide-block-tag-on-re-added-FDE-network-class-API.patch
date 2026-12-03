@@ -1,0 +1,109 @@
+From 2ee31477066e6be15d0d642e61c7758f8eb467d7 Mon Sep 17 00:00:00 2001
+From: aknowna <363519573+aknowna@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 20:45:25 +0000
+Subject: [PATCH] Use @hide block tag on re-added FDE/network-class APIs
+
+Change-Id: I5087547387620fe7a72f284cb87b0e5d489160e2
+---
+ core/java/android/os/storage/StorageManager.java   | 14 +++++++-------
+ .../java/android/telephony/TelephonyManager.java   | 10 +++++-----
+ 2 files changed, 12 insertions(+), 12 deletions(-)
+
+diff --git a/core/java/android/os/storage/StorageManager.java b/core/java/android/os/storage/StorageManager.java
+index d2591cc28..1d6a8ff23 100644
+--- a/core/java/android/os/storage/StorageManager.java
++++ b/core/java/android/os/storage/StorageManager.java
+@@ -1713,7 +1713,7 @@ public class StorageManager {
+         return RoSystemProperties.CRYPTO_FILE_ENCRYPTED;
+     }
+ 
+-    /** {@hide}
++    /** @hide
+      * Is this device encryptable or already encrypted?
+      * @return true for encryptable or encrypted
+      *         false not encrypted and not encryptable
+@@ -1722,7 +1722,7 @@ public class StorageManager {
+         return RoSystemProperties.CRYPTO_ENCRYPTABLE;
+     }
+ 
+-    /** {@hide}
++    /** @hide
+      * @deprecated Use {@link #isFileEncrypted} instead, since emulated FBE is no longer supported.
+      */
+     @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.R, trackingBug = 170729553)
+@@ -1731,7 +1731,7 @@ public class StorageManager {
+         return false;
+     }
+ 
+-    /** {@hide}
++    /** @hide
+      * Is this device block encrypted?
+      * @return true for block encrypted. (Implies isEncrypted() == true)
+      *         false not encrypted or file encrypted
+@@ -1740,7 +1740,7 @@ public class StorageManager {
+         return false;
+     }
+ 
+-    /** {@hide}
++    /** @hide
+      * Is this device block encrypted with credentials?
+      * @return true for crediential block encrypted.
+      *         (Implies isBlockEncrypted() == true)
+@@ -1750,7 +1750,7 @@ public class StorageManager {
+         return false;
+     }
+ 
+-    /** {@hide}
++    /** @hide
+      * Is this device in the process of being block encrypted?
+      * @return true for encrypting.
+      *         false otherwise
+@@ -1764,7 +1764,7 @@ public class StorageManager {
+         return false;
+     }
+ 
+-    /** {@hide}
++    /** @hide
+      * Is this device non default block encrypted and in the process of
+      * prompting for credentials?
+      * @return true for prompting for credentials.
+@@ -1779,7 +1779,7 @@ public class StorageManager {
+         return false;
+     }
+ 
+-    /** {@hide}
++    /** @hide
+      * @deprecated Use {@link #isFileEncrypted} instead, since emulated FBE is no longer supported.
+      */
+     @Deprecated
+diff --git a/telephony/java/android/telephony/TelephonyManager.java b/telephony/java/android/telephony/TelephonyManager.java
+index c9544b257..946de05fb 100644
+--- a/telephony/java/android/telephony/TelephonyManager.java
++++ b/telephony/java/android/telephony/TelephonyManager.java
+@@ -3277,18 +3277,18 @@ public class TelephonyManager {
+      * {@link TelephonyConnectionService#getFirstPhoneForEmergencyCall()}. Any newer technologies
+      * should be added after the current definitions.
+      */
+-    /** Unknown network class. {@hide} */
++    /** Unknown network class. @hide */
+     public static final int NETWORK_CLASS_UNKNOWN = 0;
+-    /** Class of broadly defined "2G" networks. {@hide} */
++    /** Class of broadly defined "2G" networks. @hide */
+     @UnsupportedAppUsage
+     public static final int NETWORK_CLASS_2_G = 1;
+-    /** Class of broadly defined "3G" networks. {@hide} */
++    /** Class of broadly defined "3G" networks. @hide */
+     @UnsupportedAppUsage
+     public static final int NETWORK_CLASS_3_G = 2;
+-    /** Class of broadly defined "4G" networks. {@hide} */
++    /** Class of broadly defined "4G" networks. @hide */
+     @UnsupportedAppUsage
+     public static final int NETWORK_CLASS_4_G = 3;
+-    /** Class of broadly defined "5G" networks. {@hide} */
++    /** Class of broadly defined "5G" networks. @hide */
+     public static final int NETWORK_CLASS_5_G = 4;
+ 
+     /**
+-- 
+2.43.0
+
